@@ -54,7 +54,7 @@ h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:18px 0 8px;text-wrap
   <div>
     <div class="brand"><svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="15" stroke="#fff" stroke-width="2" opacity=".5"/><circle cx="16" cy="16" r="9" stroke="#fff" stroke-width="2" opacity=".8"/><path d="M16 9v11m0 0-4-4m4 4 4-4" stroke="#ff5a3c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>MK Drop</div>
     <h1>Send files to any device, straight across</h1>
-    <p class="sub">Files go directly between browsers and never touch a server. Open this page on the other device and scan the code, or type it in.</p>
+    <p class="sub">Files go directly between browsers and never touch a server. Devices on the same Wi-Fi appear on the radar by themselves. On another network, scan the code or type it in.</p>
     <div class="me">
       <div id="qr" aria-label="QR code to connect"></div>
       <div>
@@ -90,7 +90,7 @@ h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:18px 0 8px;text-wrap
     <div class="ring" style="--i:0"></div><div class="ring" style="--i:16%"></div><div class="ring" style="--i:32%"></div>
     <div class="sweep"></div>
     <div id="devs"></div>
-    <div class="empty" id="empty">Waiting for devices… tap one to send</div>
+    <div class="empty" id="empty">Open MK Drop on another device on this Wi-Fi and it shows up here</div>
   </div>
 </div>
 </header>
@@ -152,6 +152,8 @@ const ADJ=['Swift','Brave','Calm','Bright','Lucky','Clever','Sunny','Bold','Quie
 const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 const devType=mobile?'phone':'desktop';
 let myName=store.get('mkd-name')||pick(ADJ)+' '+pick(ANI);store.set('mkd-name',myName);
+const myDev=store.get('mkd-dev')||rnd(12);store.set('mkd-dev',myDev);
+const SLOTS=12;let lan=null,lanSlot=-1,lanState='wait',room='',scanT=0,codeOn=false;const pending=new Set();
 const ICON={phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
 desktop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
 up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>',
@@ -166,20 +168,22 @@ const peers=new Map(),incoming=new Map();
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2800)}
 function status(s,cls){$('#stat').textContent=s;$('#pill').className='pill '+(cls||'')}
+function updateStat(){if(!codeOn&&lanState!=='on')return;status((codeOn?'Online':'Code offline')+(lanState==='on'?' · visible on this Wi-Fi':''),'on')}
+const hello=()=>({t:'hello',name:myName,type:devType,dev:myDev,lan:lan?lan.id:null});
 function link(){return location.origin+location.pathname+'#'+myCode}
 
 function start(){
   myCode=rnd(6);$('#code').textContent='······';$('#qr').innerHTML='';status('Connecting…');
   peer=new Peer(PREFIX+myCode,{debug:1});
   peer.on('open',()=>{
-    status('Online','on');$('#code').textContent=myCode;
+    codeOn=true;updateStat();$('#code').textContent=myCode;
     $('#qr').innerHTML='';
     if(window.QRCode)new QRCode($('#qr'),{text:link(),width:120,height:120,colorDark:'#141824',colorLight:'#ffffff'});
     const h=location.hash.slice(1).toUpperCase();
     if(!autoDone&&h&&h!==myCode){autoDone=true;connectTo(h)}
   });
   peer.on('connection',setup);
-  peer.on('disconnected',()=>{status('Reconnecting…');setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},1500)});
+  peer.on('disconnected',()=>{codeOn=false;status('Reconnecting…');setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},1500)});
   peer.on('error',e=>{
     if(e.type==='unavailable-id'){peer.destroy();start()}
     else if(e.type==='peer-unavailable')toast('No device found with that code');
@@ -194,24 +198,74 @@ function connectTo(code){
   if(code===myCode)return toast('That’s your own code');
   if(peers.has(PREFIX+code))return toast('Already connected');
   toast('Connecting to '+code+'…');
-  setup(peer.connect(PREFIX+code,{reliable:true,metadata:{name:myName,type:devType}}));
+  const c=peer.connect(PREFIX+code,{reliable:true,metadata:{name:myName,type:devType,dev:myDev}});c._out=true;setup(c);
+}
+
+/* Same Wi-Fi discovery: devices behind the same public IP share a room,
+   and each claims one numbered slot in it, then dials the other slots. */
+async function startLan(){
+  try{
+    const r=await fetch('https://api4.ipify.org?format=json');const ip=(await r.json()).ip;
+    const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('mkdrop:'+ip));
+    room=[...new Uint8Array(h)].slice(0,6).map(b=>b.toString(16).padStart(2,'0')).join('');
+    claim(0);
+  }catch(e){lanState='off'}
+}
+const slotId=i=>PREFIX+'lan-'+room+'-'+i;
+function claim(i){
+  if(i>=SLOTS){lanState='full';return}
+  const p=new Peer(slotId(i),{debug:0});
+  p.on('connection',setup);
+  p.on('open',()=>{
+    if(lan===p){updateStat();return}
+    lan=p;lanSlot=i;lanState='on';updateStat();
+    for(const q of peers.values())if(q.conn.open)q.conn.send(hello());
+    scan();clearInterval(scanT);scanT=setInterval(scan,20000);
+  });
+  p.on('error',e=>{if(e.type==='unavailable-id'&&lan!==p){p.destroy();claim(i+1)}});
+  p.on('disconnected',()=>setTimeout(()=>{if(!p.destroyed)p.reconnect()},2000));
+}
+function scan(){
+  if(!lan||lan.disconnected)return;
+  const known=new Set([...peers.values()].map(q=>q.lanId));
+  for(let j=0;j<SLOTS;j++){
+    const id=slotId(j);
+    if(j===lanSlot||peers.has(id)||known.has(id)||pending.has(id))continue;
+    pending.add(id);setTimeout(()=>pending.delete(id),15000);
+    const c=lan.connect(id,{reliable:true,metadata:{name:myName,type:devType,dev:myDev}});c._out=true;setup(c);
+  }
+}
+/* If the same device is connected twice (code + Wi-Fi), both sides keep the same one. */
+function dedupe(c){
+  const p=peers.get(c.peer);if(!p||!p.dev)return;
+  for(const [k,q] of peers){
+    if(k===c.peer||q.dev!==p.dev)continue;
+    const ini=x=>x.conn._out?myDev:x.dev;
+    const a=ini(p),b=ini(q);
+    const keepNew=a<b||(a===b&&c.connectionId<q.conn.connectionId);
+    const drop=keepNew?q:p,dk=keepNew?k:c.peer;
+    if(keepNew&&q.lanId)p.lanId=q.lanId;else if(!keepNew&&p.lanId)q.lanId=p.lanId;
+    drop.conn._dup=true;peers.delete(dk);drop.conn.close();render();return;
+  }
 }
 
 function setup(c){
   c.on('open',()=>{
-    peers.set(c.peer,{conn:c,name:c.metadata?.name||'Device',type:c.metadata?.type||'desktop',q:Promise.resolve()});
-    c.send({t:'hello',name:myName,type:devType});
-    render();
+    pending.delete(c.peer);
+    peers.set(c.peer,{conn:c,name:c.metadata?.name||'Device',type:c.metadata?.type||'desktop',dev:c.metadata?.dev||'',lanId:c.peer.includes('-lan-')?c.peer:null,q:Promise.resolve()});
+    c.send(hello());
+    dedupe(c);render();
   });
   c.on('data',d=>onData(c,d));
-  c.on('close',()=>{const p=peers.get(c.peer);if(p){peers.delete(c.peer);toast(p.name+' left');render()}
+  c.on('close',()=>{if(c._dup)return;const p=peers.get(c.peer);if(p){peers.delete(c.peer);toast(p.name+' left');render()}
     for(const [id,x] of incoming)if(x.from===c.peer){x.item.fail('Interrupted');incoming.delete(id)}});
   c.on('error',()=>toast('Lost connection to a device'));
 }
 
 function onData(c,d){
   const p=peers.get(c.peer);if(!d||!d.t)return;
-  if(d.t==='hello'&&p){p.name=String(d.name||'Device').slice(0,40);p.type=d.type==='phone'?'phone':'desktop';render()}
+  if(d.t==='hello'&&p){p.name=String(d.name||'Device').slice(0,40);p.type=d.type==='phone'?'phone':'desktop';
+    if(d.dev)p.dev=String(d.dev);if(d.lan)p.lanId=String(d.lan);dedupe(c);render()}
   else if(d.t==='text'){const it=item('in','text',p?p.name:'Device');it.setText(String(d.v));toast('Message from '+(p?p.name:'a device'))}
   else if(d.t==='meta'){const it=item('in','file',p?p.name:'Device',String(d.name),+d.size);incoming.set(d.id,{meta:d,parts:[],got:0,from:c.peer,item:it,last:0})}
   else if(d.t==='c'){const x=incoming.get(d.id);if(!x)return;x.parts.push(d.d);x.got+=d.d.byteLength;
@@ -316,13 +370,13 @@ function renameSheet(){
     s.append(el('h3',null,'Rename this device'));
     const i=el('input');i.value=myName;i.maxLength=40;
     const go=el('button','sb p','Save');
-    go.onclick=()=>{const v=i.value.trim();if(v){myName=v;store.set('mkd-name',v);$('#myname').textContent=v;for(const p of peers.values())p.conn.send({t:'hello',name:v,type:devType})}close()};
+    go.onclick=()=>{const v=i.value.trim();if(v){myName=v;store.set('mkd-name',v);$('#myname').textContent=v;for(const p of peers.values())p.conn.send(hello())}close()};
     s.append(i,go);setTimeout(()=>i.focus(),50);
   });
 }
 $('#myname').textContent=myName;$('#myname').onclick=renameSheet;
 $('#copy').onclick=()=>copy(link());
-$('#newcode').onclick=()=>{for(const p of peers.values())p.conn.close();peers.clear();render();peer.destroy();start()};
+$('#newcode').onclick=()=>{codeOn=false;peer.destroy();start()};
 $('#cform').onsubmit=e=>{e.preventDefault();connectTo($('#cin').value);$('#cin').value=''};
 
 document.addEventListener('paste',e=>{
@@ -333,7 +387,7 @@ document.addEventListener('paste',e=>{
 window.addEventListener('beforeunload',e=>{if(incoming.size){e.preventDefault();e.returnValue=''}});
 
 render();
-if(window.Peer)start();else{status('Offline','off');toast('Couldn’t load the connection library')}
+if(window.Peer){start();startLan()}else{status('Offline','off');toast('Couldn’t load the connection library')}
 }
 </script>
 </body>
