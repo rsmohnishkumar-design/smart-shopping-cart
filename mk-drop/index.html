@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MK Drop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE quick, friendly utility. IDEA a radar that finds nearby devices.
+   PICTURE live radar with your device in the middle, peers orbiting.
+   COLOUR electric blue field, white, coral accent. TYPE Sora + Inter.
+   LAYOUT blue band: code/connect left, radar right; activity list below. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7fb,#0e1220);--card:light-dark(#fff,#171c2e);--ink:light-dark(#141824,#eef1fa);--mut:light-dark(#5c6478,#9aa3bb);--line:light-dark(#e3e6ef,#262c42);--blue:#2457ff;--blue2:#1a3fd0;--acc:#ff5a3c;--ok:#16a36a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.code{font-family:Sora,Inter,sans-serif}
+button,input,textarea{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:linear-gradient(160deg,var(--blue),var(--blue2));color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px Sora,sans-serif}
+.brand svg{width:30px;height:30px}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:18px 0 8px;text-wrap:balance}
+.sub{opacity:.85;margin:0 0 22px;max-width:46ch}
+.me{display:flex;gap:18px;align-items:center;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:16px;flex-wrap:wrap}
+#qr{background:#fff;padding:8px;border-radius:12px;width:136px;height:136px;flex:none}
+#qr img,#qr canvas{width:120px!important;height:120px!important;display:block}
+.lbl{font-size:13px;opacity:.8}
+.code{font-size:clamp(30px,4vw,40px);font-weight:700;letter-spacing:.12em;line-height:1.1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;background:rgba(0,0,0,.2);padding:3px 10px;border-radius:99px;margin-top:6px}
+.pill i{width:8px;height:8px;border-radius:50%;background:#ffc93c}
+.pill.on i{background:#4dff9f}.pill.off i{background:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#fff;color:var(--blue2);font-weight:600}
+.btn.ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3)}
+.btn.acc{background:var(--acc);color:#fff}
+.connect{display:flex;gap:8px;margin-top:16px}
+.connect input{flex:1;min-height:48px;border-radius:12px;border:0;padding:0 14px;font-size:18px;letter-spacing:.14em;text-transform:uppercase;font-family:Sora,sans-serif;background:#fff;color:#141824}
+.name{background:none;border:0;color:#fff;font-weight:600;padding:0;text-decoration:underline dotted 1px;text-underline-offset:4px}
+</style>
+<header class="band top">
+<div class="wrap grid">
+  <div>
+    <div class="brand"><svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="15" stroke="#fff" stroke-width="2" opacity=".5"/><circle cx="16" cy="16" r="9" stroke="#fff" stroke-width="2" opacity=".8"/><path d="M16 9v11m0 0-4-4m4 4 4-4" stroke="#ff5a3c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>MK Drop</div>
+    <h1>Send files to any device, straight across</h1>
+    <p class="sub">Files go directly between browsers and never touch a server. Open this page on the other device and scan the code, or type it in.</p>
+    <div class="me">
+      <div id="qr" aria-label="QR code to connect"></div>
+      <div>
+        <div class="lbl">Your code</div>
+        <div class="code" id="code">······</div>
+        <div class="pill" id="pill"><i></i><span id="stat">Starting…</span></div>
+        <div class="lbl" style="margin-top:8px">You appear as <button class="name" id="myname" title="Rename this device"></button></div>
+        <div class="row"><button class="btn ghost" id="copy">Copy link</button><button class="btn ghost" id="newcode">New code</button></div>
+      </div>
+    </div>
+    <form class="connect" id="cform">
+      <input id="cin" maxlength="6" placeholder="Enter code" autocomplete="off" aria-label="Other device's code">
+      <button class="btn acc">Connect</button>
+    </form>
+  </div>
+
+<style>
+.radar{position:relative;aspect-ratio:1;width:min(100%,460px);margin:0 auto}
+.ring{position:absolute;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);inset:var(--i)}
+.sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(255,255,255,.18),transparent 25%);animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.dev{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:#fff;width:110px;text-align:center}
+.dev .ic{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:#fff;color:var(--blue2);box-shadow:0 10px 24px rgba(0,0,0,.25);transition:transform .2s}
+.dev.self .ic{background:var(--acc);color:#fff}
+.dev .ic svg{width:30px;height:30px}
+.dev span{font-size:13px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.dev.drag .ic{transform:scale(1.15);outline:4px solid var(--acc)}
+.dev .ring2{position:absolute;top:0;width:64px;height:64px;border-radius:50%}
+.empty{position:absolute;left:0;right:0;bottom:4%;text-align:center;font-size:14px;opacity:.85}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.radar{width:min(100%,360px)}}
+</style>
+  <div class="radar" id="radar">
+    <div class="ring" style="--i:0"></div><div class="ring" style="--i:16%"></div><div class="ring" style="--i:32%"></div>
+    <div class="sweep"></div>
+    <div id="devs"></div>
+    <div class="empty" id="empty">Waiting for devices… tap one to send</div>
+  </div>
+</div>
+</header>
+
+<style>
+.act h2{font-size:24px;margin:0 0 4px}
+.act .hint{color:var(--mut);margin:0 0 18px;font-size:15px}
+.list{display:grid;gap:10px}
+.it{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.it .ico{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,transparent);color:var(--blue)}
+.it.in .ico{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.it .ico svg{width:22px;height:22px}
+.it .ico img{width:44px;height:44px;object-fit:cover;border-radius:12px}
+.it b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.it small{color:var(--mut);font-size:13px}
+.bar{height:6px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .15s}
+.it.in .bar i{background:var(--acc)}
+.it .txt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;margin-top:2px}
+.sb{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;text-decoration:none;display:inline-grid;place-items:center;white-space:nowrap}
+.sb.p{background:var(--blue);border-color:var(--blue);color:#fff}
+.none{color:var(--mut);text-align:center;padding:28px;border:1.5px dashed var(--line);border-radius:16px}
+@media(max-width:480px){.it{grid-template-columns:40px minmax(0,1fr)}.it .acts{grid-column:1/-1}}
+</style>
+<main class="band act">
+<div class="wrap">
+  <h2>Activity</h2>
+  <p class="hint">Tip: drag files onto a device on the radar to send them. Keep this page open until transfers finish.</p>
+  <div class="list" id="list"><div class="none" id="none">Nothing sent or received yet.</div></div>
+</div>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(8,10,20,.55);display:none;align-items:flex-end;justify-content:center;padding:16px;z-index:9}
+.ov.show{display:flex}
+.sheet{background:var(--card);color:var(--ink);width:min(100%,440px);border-radius:20px;padding:20px;display:grid;gap:10px;margin-bottom:max(0px,env(safe-area-inset-bottom))}
+@media(min-width:601px){.ov{align-items:center}}
+.sheet h3{margin:0;font:600 20px Sora,sans-serif}
+.sheet .sb{width:100%;min-height:48px}
+.sheet textarea,.sheet input{width:100%;min-height:120px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:12px;font-size:16px;resize:vertical}
+.sheet input{min-height:48px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,120px);background:#141824;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;transition:transform .25s;z-index:10;max-width:calc(100% - 32px)}
+.toast.show{transform:translate(-50%,0)}
+</style>
+<div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fin" multiple hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',PREFIX='mkdrop-v1-',CH=15000,BLOCK=1<<20;
+const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>ALPH[b%ALPH.length]).join('');
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const ADJ=['Swift','Brave','Calm','Bright','Lucky','Clever','Sunny','Bold','Quiet','Happy'],ANI=['Tiger','Falcon','Panda','Otter','Koala','Fox','Dolphin','Peacock','Lion','Owl'];
+const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const devType=mobile?'phone':'desktop';
+let myName=store.get('mkd-name')||pick(ADJ)+' '+pick(ANI);store.set('mkd-name',myName);
+const ICON={phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
+desktop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+up:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>',
+down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>',
+text:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'};
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+const fmt=b=>b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':b<1073741824?(b/1048576).toFixed(1)+' MB':(b/1073741824).toFixed(2)+' GB';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+let peer,myCode,autoDone=false,target=null;
+const peers=new Map(),incoming=new Map();
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2800)}
+function status(s,cls){$('#stat').textContent=s;$('#pill').className='pill '+(cls||'')}
+function link(){return location.origin+location.pathname+'#'+myCode}
+
+function start(){
+  myCode=rnd(6);$('#code').textContent='······';$('#qr').innerHTML='';status('Connecting…');
+  peer=new Peer(PREFIX+myCode,{debug:1});
+  peer.on('open',()=>{
+    status('Online','on');$('#code').textContent=myCode;
+    $('#qr').innerHTML='';
+    if(window.QRCode)new QRCode($('#qr'),{text:link(),width:120,height:120,colorDark:'#141824',colorLight:'#ffffff'});
+    const h=location.hash.slice(1).toUpperCase();
+    if(!autoDone&&h&&h!==myCode){autoDone=true;connectTo(h)}
+  });
+  peer.on('connection',setup);
+  peer.on('disconnected',()=>{status('Reconnecting…');setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},1500)});
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'){peer.destroy();start()}
+    else if(e.type==='peer-unavailable')toast('No device found with that code');
+    else if(e.type==='network'||e.type==='server-error'){status('Offline','off');toast('Can’t reach the pairing server')}
+    else toast('Connection problem: '+e.type);
+  });
+}
+
+function connectTo(code){
+  code=code.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length!==6)return toast('Codes are 6 characters');
+  if(code===myCode)return toast('That’s your own code');
+  if(peers.has(PREFIX+code))return toast('Already connected');
+  toast('Connecting to '+code+'…');
+  setup(peer.connect(PREFIX+code,{reliable:true,metadata:{name:myName,type:devType}}));
+}
+
+function setup(c){
+  c.on('open',()=>{
+    peers.set(c.peer,{conn:c,name:c.metadata?.name||'Device',type:c.metadata?.type||'desktop',q:Promise.resolve()});
+    c.send({t:'hello',name:myName,type:devType});
+    render();
+  });
+  c.on('data',d=>onData(c,d));
+  c.on('close',()=>{const p=peers.get(c.peer);if(p){peers.delete(c.peer);toast(p.name+' left');render()}
+    for(const [id,x] of incoming)if(x.from===c.peer){x.item.fail('Interrupted');incoming.delete(id)}});
+  c.on('error',()=>toast('Lost connection to a device'));
+}
+
+function onData(c,d){
+  const p=peers.get(c.peer);if(!d||!d.t)return;
+  if(d.t==='hello'&&p){p.name=String(d.name||'Device').slice(0,40);p.type=d.type==='phone'?'phone':'desktop';render()}
+  else if(d.t==='text'){const it=item('in','text',p?p.name:'Device');it.setText(String(d.v));toast('Message from '+(p?p.name:'a device'))}
+  else if(d.t==='meta'){const it=item('in','file',p?p.name:'Device',String(d.name),+d.size);incoming.set(d.id,{meta:d,parts:[],got:0,from:c.peer,item:it,last:0})}
+  else if(d.t==='c'){const x=incoming.get(d.id);if(!x)return;x.parts.push(d.d);x.got+=d.d.byteLength;
+    const now=performance.now();if(now-x.last>120){x.last=now;x.item.prog(x.got)}}
+  else if(d.t==='end'){const x=incoming.get(d.id);if(!x)return;incoming.delete(d.id);
+    const blob=new Blob(x.parts,{type:x.meta.mime||'application/octet-stream'});x.item.received(blob,String(x.meta.name))}
+}
+
+async function sendFile(p,f){
+  const it=item('out','file',p.name,f.name,f.size),id=rnd(10),c=p.conn;
+  c.send({t:'meta',id,name:f.name,size:f.size,mime:f.type});
+  const dc=c.dataChannel;if(dc)dc.bufferedAmountLowThreshold=1<<18;
+  let off=0,last=0;
+  while(off<f.size){
+    const buf=await f.slice(off,off+BLOCK).arrayBuffer();
+    for(let i=0;i<buf.byteLength;i+=CH){
+      if(!c.open){it.fail('Device disconnected');return}
+      c.send({t:'c',id,d:buf.slice(i,i+CH)});
+      while(c.open&&((dc&&dc.bufferedAmount>(1<<20))||(c.bufferSize||0)>8)){
+        await Promise.race([sleep(50),new Promise(r=>dc&&dc.addEventListener('bufferedamountlow',r,{once:true}))]);
+      }
+    }
+    off+=buf.byteLength;
+    const now=performance.now();if(now-last>120){last=now;it.prog(off)}
+  }
+  c.send({t:'end',id});it.done('Sent');
+}
+function sendFiles(p,files){for(const f of files)p.q=p.q.then(()=>sendFile(p,f)).catch(()=>{})}
+
+function item(dir,kind,who,name,size){
+  $('#none')?.remove();
+  const e=el('div','it '+dir),ic=el('div','ico'),mid=el('div'),acts=el('div','acts');
+  ic.innerHTML=kind==='text'?ICON.text:dir==='in'?ICON.down:ICON.up;
+  const b=el('b',null,kind==='text'?(dir==='in'?'Message from '+who:'Message to '+who):name);
+  const sm=el('small',null,kind==='text'?'':(dir==='in'?'From ':'To ')+who+' · '+fmt(size));
+  mid.append(b,sm);let bar=null;
+  if(kind==='file'){bar=el('div','bar');bar.append(el('i'));mid.append(bar)}
+  e.append(ic,mid,acts);$('#list').prepend(e);
+  return{
+    prog(n){if(bar)bar.firstChild.style.width=(size?Math.min(100,n/size*100):100)+'%';sm.textContent=(dir==='in'?'From ':'To ')+who+' · '+fmt(n)+' of '+fmt(size)},
+    done(m){if(bar)bar.firstChild.style.width='100%';sm.textContent='To '+who+' · '+fmt(size)+' · '+m},
+    fail(m){sm.textContent=m;if(bar)bar.firstChild.style.background='#c33'},
+    setText(v){const t=el('div','txt',v);mid.append(t);const cp=el('button','sb','Copy');cp.onclick=()=>copy(v);acts.append(cp)},
+    received(blob,fname){
+      if(bar)bar.firstChild.style.width='100%';sm.textContent='From '+who+' · '+fmt(blob.size)+' · Received';
+      const url=URL.createObjectURL(blob),a=el('a','sb p','Save');a.href=url;a.download=fname;acts.append(a);
+      if(blob.type.startsWith('image/')){const img=new Image();img.src=url;img.alt='';ic.innerHTML='';ic.append(img)}
+      toast('Received '+fname);
+    }
+  };
+}
+
+function copy(v){navigator.clipboard?.writeText(v).then(()=>toast('Copied'),()=>toast('Copy failed'))}
+
+function render(){
+  const box=$('#devs');box.innerHTML='';
+  const self=devEl({name:'You',type:devType},true);self.style.left='50%';self.style.top='50%';box.append(self);
+  const list=[...peers.entries()],n=list.length;
+  $('#empty').style.display=n?'none':'';
+  list.forEach(([id,p],i)=>{
+    const a=-Math.PI/2+i*2*Math.PI/Math.max(n,1)+(n>1?0:Math.PI/5),r=n>6?36:34;
+    const d=devEl(p,false);d.style.left=(50+r*Math.cos(a))+'%';d.style.top=(50+r*Math.sin(a))+'%';
+    d.onclick=()=>actions(id);
+    d.ondragover=ev=>{ev.preventDefault();d.classList.add('drag')};
+    d.ondragleave=()=>d.classList.remove('drag');
+    d.ondrop=ev=>{ev.preventDefault();d.classList.remove('drag');if(ev.dataTransfer.files.length)sendFiles(p,ev.dataTransfer.files)};
+    box.append(d);
+  });
+}
+function devEl(p,self){const b=el('button','dev'+(self?' self':''));const ic=el('div','ic');ic.innerHTML=ICON[p.type]||ICON.desktop;b.append(ic,el('span',null,p.name));if(self)b.tabIndex=-1;return b}
+
+function sheet(build){const s=$('#sheet');s.innerHTML='';build(s);$('#ov').classList.add('show')}
+function close(){$('#ov').classList.remove('show')}
+$('#ov').onclick=e=>{if(e.target.id==='ov')close()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
+function actions(id){
+  const p=peers.get(id);if(!p)return;
+  sheet(s=>{
+    s.append(el('h3',null,p.name));
+    const f=el('button','sb p','Send files'),t=el('button','sb','Send text'),x=el('button','sb','Disconnect');
+    f.onclick=()=>{target=id;close();$('#fin').click()};
+    t.onclick=()=>textSheet(id);
+    x.onclick=()=>{p.conn.close();close()};
+    s.append(f,t,x);
+  });
+}
+function textSheet(id){
+  const p=peers.get(id);if(!p)return;
+  sheet(s=>{
+    s.append(el('h3',null,'Message to '+p.name));
+    const ta=el('textarea');ta.placeholder='Type or paste text, a link, anything';
+    const go=el('button','sb p','Send');
+    go.onclick=()=>{const v=ta.value.trim();if(!v)return;p.conn.send({t:'text',v});const it=item('out','text',p.name);it.setText(v);close()};
+    s.append(ta,go);setTimeout(()=>ta.focus(),50);
+  });
+}
+$('#fin').onchange=e=>{const p=peers.get(target);if(p&&e.target.files.length)sendFiles(p,[...e.target.files]);e.target.value=''};
+
+function renameSheet(){
+  sheet(s=>{
+    s.append(el('h3',null,'Rename this device'));
+    const i=el('input');i.value=myName;i.maxLength=40;
+    const go=el('button','sb p','Save');
+    go.onclick=()=>{const v=i.value.trim();if(v){myName=v;store.set('mkd-name',v);$('#myname').textContent=v;for(const p of peers.values())p.conn.send({t:'hello',name:v,type:devType})}close()};
+    s.append(i,go);setTimeout(()=>i.focus(),50);
+  });
+}
+$('#myname').textContent=myName;$('#myname').onclick=renameSheet;
+$('#copy').onclick=()=>copy(link());
+$('#newcode').onclick=()=>{for(const p of peers.values())p.conn.close();peers.clear();render();peer.destroy();start()};
+$('#cform').onsubmit=e=>{e.preventDefault();connectTo($('#cin').value);$('#cin').value=''};
+
+document.addEventListener('paste',e=>{
+  if(e.target.closest('textarea,input'))return;
+  const files=[...(e.clipboardData?.files||[])];
+  if(peers.size===1&&files.length){sendFiles([...peers.values()][0],files)}
+});
+window.addEventListener('beforeunload',e=>{if(incoming.size){e.preventDefault();e.returnValue=''}});
+
+render();
+if(window.Peer)start();else{status('Offline','off');toast('Couldn’t load the connection library')}
+}
+</script>
+</body>
+</html>
